@@ -8,7 +8,7 @@ import { parseInstructions, loadRenameRules, parseSpicesAndIngredients } from '.
 interface RecipeLd {
   '@type'?: string | string[];
   name?: string;
-  image?: string | string[] | { '@type'?: string; url?: string };
+  image?: unknown;
   recipeIngredient?: string[];
   recipeInstructions?: Parameters<typeof parseInstructions>[0];
   [key: string]: unknown;
@@ -54,6 +54,26 @@ export function extractRecipeLd(html: string): RecipeLd | null {
   return recipeData;
 }
 
+/**
+ * Resolves a JSON-LD `image` value to a URL string. Handles plain strings,
+ * ImageObjects (`url` / `contentUrl`) and arrays of either; anything else yields ''.
+ */
+export function resolveImage(image: unknown): string {
+  if (typeof image === 'string') return image;
+  if (Array.isArray(image)) {
+    for (const entry of image) {
+      const url = resolveImage(entry);
+      if (url) return url;
+    }
+    return '';
+  }
+  if (typeof image === 'object' && image !== null) {
+    const { url, contentUrl } = image as { url?: unknown; contentUrl?: unknown };
+    return resolveImage(url) || resolveImage(contentUrl);
+  }
+  return '';
+}
+
 function isPrivateIp(ip: string): boolean {
   const v4 = [/^127\./, /^10\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^169\.254\./, /^0\./];
   const v6 = [/^::1$/, /^fc/i, /^fd/i, /^fe[89ab]/i];
@@ -92,15 +112,10 @@ export async function importGeneric(url: string): Promise<ImportedRecipe> {
   const instructions = parseInstructions(ld.recipeInstructions);
   const { spices, ingredients } = await parseSpicesAndIngredients(ld.recipeIngredient, renameRules);
 
-  let image = ld.image;
-  if (typeof image === 'object' && image !== null && !Array.isArray(image) && image['@type'] === 'ImageObject') {
-    image = image.url;
-  }
-
   return {
     title: ld.name || '',
     url,
-    image: (Array.isArray(image) ? image[0] : (image as string)) || '',
+    image: resolveImage(ld.image),
     ingredient_sections: [{ title: null, ingredients }],
     spices,
     instructions,

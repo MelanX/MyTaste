@@ -90,6 +90,12 @@ describe('importGeneric() via JSON-LD', () => {
     expect(recipe.spices).toContain('Pfeffer');
   });
 
+  it('unwraps an ImageObject inside an image array', async () => {
+    mockedAxios.get.mockResolvedValueOnce({ data: fixture('jsonld-image-object-array.html') });
+    const recipe = await importGeneric('https://example.com/cookies');
+    expect(recipe.image).toBe('https://example.com/cookies.jpg');
+  });
+
   it('handles a plain string image', async () => {
     mockedAxios.get.mockResolvedValueOnce({ data: fixture('jsonld-single.html') });
     const recipe = await importGeneric('https://example.com/pfannkuchen');
